@@ -21,7 +21,7 @@ conformance = ["full"]
 [dependencies]
 base64 = { version = "0.23", optional = true }
 same-file = "1"
-num-bigint = "0.5"
+num-bigint = "0.4"
 num-rational = "0.4"
 num-traits = "0.2"
 regex = "1"
