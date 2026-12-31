@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.96"
 description = "Native Rust implementation of the Kivo 1.0 language standard"
 repository = "https://github.com/kitechsoftware/kivo-lib-rust"
+license = "Apache-2.0"
 
 [features]
 default = ["serde"]
