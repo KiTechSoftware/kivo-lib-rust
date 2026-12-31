@@ -212,6 +212,7 @@ pub fn at(code: &str, phase: &str, msg: &str, start: usize, end: usize) -> Error
     e
 }
 pub fn rational(s: &str) -> Option<BigRational> {
+    use num_bigint_rational::BigInt;
     let neg = s.starts_with('-');
     let s = s.trim_start_matches(['-', '+']);
     let (n, d) = if let Some(h) = s.strip_prefix("0x") {

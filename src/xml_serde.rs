@@ -114,7 +114,7 @@ pub fn from_xml_str<T: DeserializeOwned>(source: &str) -> Result<T> {
     }
     fn start(e: &BytesStart<'_>, count: &mut usize, limits: &crate::Limits) -> Result<()> {
         let name = e.name();
-        let name = std::str::from_utf8(name.as_ref()).map_err(|_| invalid("invalid XML name"))?;
+        let name = name.as_ref();
         if !crate::xml::xml_name(name) {
             return Err(invalid("invalid or namespaced XML name"));
         }
@@ -122,12 +122,11 @@ pub fn from_xml_str<T: DeserializeOwned>(source: &str) -> Result<T> {
         for attr in e.attributes() {
             let attr = attr.map_err(|_| invalid("invalid XML attribute"))?;
             let key = attr.key.as_ref();
-            let name =
-                std::str::from_utf8(key).map_err(|_| invalid("invalid XML attribute name"))?;
-            if key == b"xmlns" || !crate::xml::xml_name(name) || attr.value.contains(&b'<') {
+            let name = key;
+            if key == "xmlns" || !crate::xml::xml_name(name) || attr.value.contains('<') {
                 return Err(invalid("namespaces require native XML conversion"));
             }
-            attr.unescape_value()
+            attr.normalized_value(quick_xml::XmlVersion::Implicit1_0)
                 .map_err(|_| invalid("invalid XML attribute value"))?;
             *count = count.saturating_add(1);
         }
@@ -173,7 +172,7 @@ pub fn from_xml_str<T: DeserializeOwned>(source: &str) -> Result<T> {
                 stack.pop().ok_or_else(|| invalid("unexpected XML end"))?;
             }
             Event::Text(e) => {
-                let raw: &[u8] = e.as_ref();
+                let raw = e.as_ref().as_bytes();
                 if raw.windows(3).any(|s| s == b"]]>") {
                     return Err(invalid("invalid XML text"));
                 }
@@ -194,7 +193,7 @@ pub fn from_xml_str<T: DeserializeOwned>(source: &str) -> Result<T> {
                 let frame = stack
                     .last_mut()
                     .ok_or_else(|| invalid("CDATA outside XML root"))?;
-                let raw: &[u8] = e.as_ref();
+                let raw = e.as_ref().as_bytes();
                 if !raw.iter().all(u8::is_ascii_whitespace) {
                     if frame.elements {
                         return Err(invalid("mixed XML content requires native XML conversion"));
@@ -203,8 +202,7 @@ pub fn from_xml_str<T: DeserializeOwned>(source: &str) -> Result<T> {
                 }
             }
             Event::GeneralRef(e) => {
-                let name = std::str::from_utf8(e.as_ref())
-                    .map_err(|_| invalid("invalid XML reference"))?;
+                let name = e.as_ref();
                 let numeric = name
                     .strip_prefix("#x")
                     .and_then(|s| u32::from_str_radix(s, 16).ok())
@@ -229,21 +227,21 @@ pub fn from_xml_str<T: DeserializeOwned>(source: &str) -> Result<T> {
                     .version()
                     .map_err(|_| invalid("invalid XML version"))?
                     .as_ref()
-                    != b"1.0"
+                    != "1.0"
                 {
                     return Err(invalid("unsupported XML version"));
                 }
                 if let Some(encoding) = decl.encoding() {
                     if !encoding
                         .map_err(|_| invalid("invalid XML encoding"))?
-                        .eq_ignore_ascii_case(b"utf-8")
+                        .eq_ignore_ascii_case("utf-8")
                     {
                         return Err(invalid("XML input must be UTF-8"));
                     }
                 }
                 if let Some(standalone) = decl.standalone() {
                     let value = standalone.map_err(|_| invalid("invalid XML declaration"))?;
-                    if value.as_ref() != b"yes" && value.as_ref() != b"no" {
+                    if value.as_ref() != "yes" && value.as_ref() != "no" {
                         return Err(invalid("invalid XML declaration"));
                     }
                 }

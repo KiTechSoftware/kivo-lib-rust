@@ -75,7 +75,7 @@ fn simple_xml(source: &str) -> Option<Value> {
                 }
                 count += 1;
                 let name = e.name();
-                let name = std::str::from_utf8(name.as_ref()).ok()?;
+                let name = name.as_ref();
                 if !name.is_ascii() || !xml_name(name) {
                     return None;
                 }
@@ -107,7 +107,7 @@ fn simple_xml(source: &str) -> Option<Value> {
                 }
             }
             Event::Text(text) => {
-                let text = std::str::from_utf8(text.as_ref()).ok()?;
+                let text = text.as_ref();
                 if let Some(frame) = stack.last_mut() {
                     frame.text.push_str(text);
                 } else if !text.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\n')) {

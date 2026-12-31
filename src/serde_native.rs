@@ -2,7 +2,6 @@ use crate::{
     native::{fail, number, rational},
     read_document, Kind, Name, Options, Result, Value,
 };
-use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, ToPrimitive, Zero};
 use serde::{
@@ -413,12 +412,12 @@ fn float(f: f64) -> Result<Value> {
     let r = BigRational::from_float(f).ok_or_else(|| error("non-finite number"))?;
     let mut den = r.denom().clone();
     let mut scale = 0u32;
-    while den > BigInt::one() {
+    while !den.is_one() {
         den >>= 1;
         scale += 1;
     }
-    let n = r.numer() * BigInt::from(5u8).pow(scale);
-    let negative = n < BigInt::zero();
+    let n = r.numer() * num_bigint_rational::BigInt::from(5u8).pow(scale);
+    let negative = n < num_bigint_rational::BigInt::zero();
     let digits = if negative {
         (-n).to_string()
     } else {
