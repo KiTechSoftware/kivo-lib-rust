@@ -19,22 +19,22 @@ full = ["json", "jsonld", "xml", "yaml", "toml"]
 conformance = ["full"]
 
 [dependencies]
-base64 = { version = "0.22", optional = true }
+base64 = { version = "0.23", optional = true }
 same-file = "1"
-num-bigint = "0.4"
+num-bigint = "0.5"
 num-rational = "0.4"
 num-traits = "0.2"
 regex = "1"
 regex-syntax = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
-toml = { version = "0.9", features = ["preserve_order"], optional = true }
+toml = { version = "1.2", features = ["preserve_order"], optional = true }
 roxmltree = { version = "0.21", optional = true }
 url = "2"
 jsonschema = { version = "0.68", default-features = false, features = ["arbitrary-precision"] }
 json-ld = { optional = true, version = "0.23", default-features = false, features = ["algorithms"] }
 toml_edit = { version = "0.25", optional = true }
-yaml-rust2 = { version = "0.11", optional = true }
+yaml-rust2 = { version = "0.13", optional = true }
 rdf-syntax = { version = "2", optional = true }
 
 [dev-dependencies]
