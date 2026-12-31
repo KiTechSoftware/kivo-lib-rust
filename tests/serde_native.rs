@@ -1,7 +1,7 @@
 #![cfg(feature = "serde")]
 use kivo::{
-    from_reader, from_slice, from_str, from_value, parse_source, to_string, to_value, to_vec,
-    to_writer, with_limits, Limits, Options, Value,
+    Limits, Options, Value, from_reader, from_slice, from_str, from_value, parse_source, to_string,
+    to_value, to_vec, to_writer, with_limits,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -209,7 +209,7 @@ fn limits_io_and_source_reuse() {
 }
 #[test]
 fn explicit_resolver_authority() {
-    use kivo::{from_str_with_options, Resolver, ResourceKind, Snapshot};
+    use kivo::{Resolver, ResourceKind, Snapshot, from_str_with_options};
     use std::sync::Arc;
     struct Granted;
     impl Resolver for Granted {
@@ -235,7 +235,7 @@ fn explicit_resolver_authority() {
 #[cfg(feature = "serde")]
 #[test]
 fn aggregate_serialization_limits() {
-    use kivo::{to_value, with_limits, Limits};
+    use kivo::{Limits, to_value, with_limits};
     let nested = vec![vec![1u8; 4]; 4];
     with_limits(
         Limits {
@@ -302,7 +302,7 @@ fn nested_limit_scopes_update_serde_budget() {
 #[cfg(feature = "serde")]
 #[test]
 fn typed_namespace_contract() {
-    use kivo::{from_str, Value};
+    use kivo::{Value, from_str};
     use std::collections::BTreeMap;
     // Unused lexical declarations are source scope and do not affect typed data.
     let plain: BTreeMap<String, i32> = from_str("namespace n = \"urn:example:n\"\nx = 1").unwrap();

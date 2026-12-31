@@ -1,6 +1,6 @@
 use crate::{
     lexer::{ident_continue, ident_start},
-    native::{fail, Kind, Name, Result, Value},
+    native::{Kind, Name, Result, Value, fail},
 };
 use std::collections::{BTreeMap, BTreeSet};
 

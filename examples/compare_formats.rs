@@ -1,6 +1,6 @@
 //! Typed Serde format benchmarks, plus an ordinary XML conversion benchmark.
 //! Run with: cargo run --locked --release --features full --example compare_formats
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{fmt::Debug, hint::black_box, time::Instant};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -139,13 +139,19 @@ fn xml(count: usize) {
             black_box(quick_xml::se::to_string(black_box(&config)).unwrap());
         },
     );
-    println!("XML {count} servers: Kivo {kr:.3}/{kw:.3} ms, quick-xml {fr:.3}/{fw:.3} ms read/write; {} / {} bytes", encoded.len(), xml.len());
+    println!(
+        "XML {count} servers: Kivo {kr:.3}/{kw:.3} ms, quick-xml {fr:.3}/{fw:.3} ms read/write; {} / {} bytes",
+        encoded.len(),
+        xml.len()
+    );
     println!(
         "Typed XML {count} servers: Kivo {typed_read:.3} ms, quick-xml {quick_read:.3} ms read"
     );
 }
 fn main() {
-    println!("XML reports native conversion and typed reading separately. Other formats use typed read/write.");
+    println!(
+        "XML reports native conversion and typed reading separately. Other formats use typed read/write."
+    );
     let json_only = std::env::args().any(|arg| arg == "--json-only");
     for count in [10, 100, 1000]
         .into_iter()
@@ -187,7 +193,10 @@ fn main() {
                 black_box(serde_json::from_str::<Config>(black_box(&json)).unwrap());
             },
         );
-        println!("Compact {count} servers: Kivo {kr:.3}/{kw:.3} ms, JSON {jr:.3}/{jw:.3} ms read/write; {} bytes", compact.len());
+        println!(
+            "Compact {count} servers: Kivo {kr:.3}/{kw:.3} ms, JSON {jr:.3}/{jw:.3} ms read/write; {} bytes",
+            compact.len()
+        );
         if json_only {
             continue;
         }

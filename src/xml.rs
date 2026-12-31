@@ -1,9 +1,9 @@
 use crate::{
-    interchange::{b64decode, b64encode, decode_envelope, repr, ConversionOptions},
-    native::{fail, Kind, Name, Result, Value},
+    interchange::{ConversionOptions, b64decode, b64encode, decode_envelope, repr},
+    native::{Kind, Name, Result, Value, fail},
 };
 use roxmltree::Node;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
 const NS: &str = "urn:kivo:lossless:1";
@@ -12,7 +12,7 @@ const NS: &str = "urn:kivo:lossless:1";
 // second XML document tree. Anything requiring XML normalization, entities,
 // attributes or namespaces goes through the full reader.
 fn simple_xml(source: &str) -> Option<Value> {
-    use quick_xml::{events::Event, Reader};
+    use quick_xml::{Reader, events::Event};
     if source.contains(['&', '=', ':', '\r'])
         || source.contains("<!")
         || source.contains("<?")

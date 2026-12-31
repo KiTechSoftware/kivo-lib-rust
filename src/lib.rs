@@ -27,7 +27,7 @@ mod xml_serde;
 mod unicode18;
 
 pub use canonical::canonical;
-pub use format::{format, FormatMode};
+pub use format::{FormatMode, format};
 #[cfg(any(
     feature = "json",
     feature = "jsonld",
@@ -36,17 +36,17 @@ pub use format::{format, FormatMode};
     feature = "toml"
 ))]
 pub use interchange::{
-    decode_envelope, decode_external, encode_external, AttributeMapping, ConversionOptions,
-    VocabularyEntry,
+    AttributeMapping, ConversionOptions, VocabularyEntry, decode_envelope, decode_external,
+    encode_external,
 };
 #[cfg(feature = "jsonld")]
 pub use ld::{decode as decode_jsonld, encode as encode_jsonld};
-pub use limits::{with_limits, Limits};
+pub use limits::{Limits, with_limits};
 pub use native::{
-    parse_number, validate_value, Diagnostic, Error, Kind, Name, Result, Span, Value, MAX_SOURCE,
+    Diagnostic, Error, Kind, MAX_SOURCE, Name, Result, Span, Value, parse_number, validate_value,
 };
 pub use resolve::{
-    import_path, read_document, Association, Document, Options, Resolver, ResourceKind, Snapshot,
+    Association, Document, Options, Resolver, ResourceKind, Snapshot, import_path, read_document,
 };
 pub use schema::validate;
 

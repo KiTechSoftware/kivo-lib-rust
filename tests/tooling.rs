@@ -1,4 +1,4 @@
-use kivo::{parse_source, SymbolKind};
+use kivo::{SymbolKind, parse_source};
 
 #[test]
 fn source_index_tracks_scopes_namespaces_and_selectors() {
@@ -36,8 +36,9 @@ inner = {
     assert_eq!(target("$server.b:host", 8).kind, SymbolKind::Namespace);
     assert_eq!(target("$server.@version", 9).kind, SymbolKind::Attribute);
     let server = a.symbols.iter().position(|s| s.name == "server").unwrap();
-    assert!(a
-        .members_of(server)
-        .iter()
-        .any(|id| a.symbols[*id].name == "nested"));
+    assert!(
+        a.members_of(server)
+            .iter()
+            .any(|id| a.symbols[*id].name == "nested")
+    );
 }

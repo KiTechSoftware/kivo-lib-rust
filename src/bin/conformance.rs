@@ -1,8 +1,8 @@
 //! Adapter for the shared subprocess protocol. It never reads fixture files.
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use kivo::{Association, ConversionOptions, Error, Options, Resolver, ResourceKind, Snapshot};
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{self, Read},

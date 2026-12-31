@@ -1,6 +1,6 @@
 //! Informational release-mode timing and allocation comparison.
 #![cfg(feature = "serde")]
-use kivo::{from_str, parse_source, to_string, Options};
+use kivo::{Options, from_str, parse_source, to_string};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     hint::black_box,
@@ -74,5 +74,7 @@ fn source_and_serde_workload() {
             .unwrap()
             .root
     );
-    eprintln!("100 iterations (elapsed, peak live allocation above baseline): cached {cached:?}, uncached {uncached:?}, parse/Serde/canonical {serde:?}");
+    eprintln!(
+        "100 iterations (elapsed, peak live allocation above baseline): cached {cached:?}, uncached {uncached:?}, parse/Serde/canonical {serde:?}"
+    );
 }

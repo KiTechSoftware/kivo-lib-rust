@@ -1,10 +1,10 @@
 use crate::{
-    native::{fail, Error, Result},
+    native::{Error, Result, fail},
     resolve::{Options, ResourceKind},
 };
 use json_ld::{
-    json_syntax::{JsonParse, JsonPrint, JsonValue},
     JsonLdDocument, JsonLdLoadError, JsonLdLoader, JsonLdProcessor, RemoteJsonLdDocument,
+    json_syntax::{JsonParse, JsonPrint, JsonValue},
 };
 use rdf_syntax::{Iri, IriBuf};
 use std::{collections::BTreeMap, sync::Mutex};

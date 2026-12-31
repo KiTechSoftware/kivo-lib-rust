@@ -1,6 +1,6 @@
 use crate::{
     lexer::Token,
-    native::{fail, Result},
+    native::{Result, fail},
     parser::parse,
 };
 

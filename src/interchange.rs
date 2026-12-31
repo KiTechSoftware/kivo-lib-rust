@@ -6,7 +6,7 @@
     feature = "toml"
 ))]
 use crate::native::number;
-use crate::native::{fail, Kind, Name, Result, Value};
+use crate::native::{Kind, Name, Result, Value, fail};
 #[cfg(any(
     feature = "json",
     feature = "jsonld",
@@ -16,12 +16,12 @@ use crate::native::{fail, Kind, Name, Result, Value};
 ))]
 use crate::resolve::Options;
 #[cfg(feature = "xml")]
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use serde::{
-    de::{self, MapAccess, SeqAccess, Visitor},
     Deserialize, Deserializer,
+    de::{self, MapAccess, SeqAccess, Visitor},
 };
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -1,17 +1,18 @@
 use crate::{
+    Kind, Name, Options, Result, Value,
     native::{fail, number, rational},
-    read_document, Kind, Name, Options, Result, Value,
+    read_document,
 };
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, ToPrimitive, Zero};
 use serde::{
+    Deserialize, Serialize,
     de::{self, DeserializeOwned, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor},
     ser::{
         self, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant, SerializeTuple,
         SerializeTupleStruct, SerializeTupleVariant,
     },
-    Deserialize, Serialize,
 };
 use std::{
     collections::BTreeMap,
@@ -1141,7 +1142,7 @@ mod tests {
 
     #[test]
     fn native_wire_limits_are_checked_before_decoding_each_entry() {
-        use crate::{with_limits, Limits};
+        use crate::{Limits, with_limits};
         with_limits(
             Limits {
                 visits: 1,

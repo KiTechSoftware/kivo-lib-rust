@@ -495,7 +495,7 @@ struct Children<'a, 's> {
 }
 impl<'a, 's> Children<'a, 's> {
     fn new(d: Deserializer<'a, 's>) -> Self {
-        let e = &d.0 .0[d.1];
+        let e = &d.0.0[d.1];
         Self {
             tape: d.0,
             next: d.1 + 1,
@@ -503,7 +503,7 @@ impl<'a, 's> Children<'a, 's> {
             len: e.size as usize,
             order: (matches!(e.tag, Tag::Object) && e.start != u32::MAX).then(|| {
                 let start = e.start as usize;
-                d.0 .2[start..start + e.size as usize].iter()
+                d.0.2[start..start + e.size as usize].iter()
             }),
         }
     }
@@ -634,7 +634,7 @@ impl<'de, 'a, 's: 'de> de::Deserializer<'de> for Deserializer<'a, 's> {
         _: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value> {
-        let e = &self.0 .0[self.1];
+        let e = &self.0.0[self.1];
         match self.0.token(self.1) {
             Token::String(s) => visitor.visit_enum(Enum {
                 name: s,

@@ -1,10 +1,10 @@
 use crate::{
-    native::{fail, is_integer, rational, Diagnostic, Error, Kind, Name, Result, Value},
+    native::{Diagnostic, Error, Kind, Name, Result, Value, fail, is_integer, rational},
     resolve::{Association, Document},
     unicode18,
 };
 use regex::Regex;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::collections::{BTreeSet, HashMap};
 
 fn schema_error() -> Error {
@@ -277,11 +277,7 @@ pub fn pattern(s: &str) -> Result<PortablePattern> {
                         '^' | '$' => {
                             self.take();
                             anchor = true;
-                            if c == '^' {
-                                "\\A".into()
-                            } else {
-                                "\\z".into()
-                            }
+                            if c == '^' { "\\A".into() } else { "\\z".into() }
                         }
                         _ => {
                             if "\\.[](){}?*+|^$-".contains(c) && c != '\\' {

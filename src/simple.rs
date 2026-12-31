@@ -417,7 +417,7 @@ pub(crate) fn relaxed_document(bytes: &[u8]) -> Option<Value> {
 #[cfg(all(test, feature = "serde"))]
 mod tests {
     use super::*;
-    use crate::{with_limits, Options};
+    use crate::{Options, with_limits};
     use proptest::prelude::*;
 
     fn compare(source: &str) {

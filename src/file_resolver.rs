@@ -1,5 +1,5 @@
 use crate::{
-    native::{fail, Result},
+    native::{Result, fail},
     resolve::{Resolver, ResourceKind, Snapshot},
 };
 use std::{

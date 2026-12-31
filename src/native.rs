@@ -2,7 +2,7 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Zero};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -112,20 +112,22 @@ impl Value {
             let (kind, val) = match &v.kind {
                 Kind::Object(m) => (
                     "object",
-                    json!(m
-                        .iter()
-                        .map(|(n, x)| json!({"@name":name(n,ns),"@value":node(x,ns)}))
-                        .collect::<Vec<_>>()),
+                    json!(
+                        m.iter()
+                            .map(|(n, x)| json!({"@name":name(n,ns),"@value":node(x,ns)}))
+                            .collect::<Vec<_>>()
+                    ),
                 ),
                 Kind::Array(a) => (
                     "array",
-                    json!(a
-                        .iter()
-                        .map(|(n, x)| match n {
-                            Some(n) => json!({"@name":name(n,ns),"@value":node(x,ns)}),
-                            None => node(x, ns),
-                        })
-                        .collect::<Vec<_>>()),
+                    json!(
+                        a.iter()
+                            .map(|(n, x)| match n {
+                                Some(n) => json!({"@name":name(n,ns),"@value":node(x,ns)}),
+                                None => node(x, ns),
+                            })
+                            .collect::<Vec<_>>()
+                    ),
                 ),
                 Kind::String(s) => ("string", json!(s)),
                 Kind::Number(s) => ("number", json!(s)),
@@ -137,11 +139,12 @@ impl Value {
                 j["@value"] = val;
             }
             if !v.attributes.is_empty() {
-                j["@attributes"] = json!(v
-                    .attributes
-                    .iter()
-                    .map(|(n, x)| json!({"@name":name(n,ns),"@value":node(x,ns)}))
-                    .collect::<Vec<_>>());
+                j["@attributes"] = json!(
+                    v.attributes
+                        .iter()
+                        .map(|(n, x)| json!({"@name":name(n,ns),"@value":node(x,ns)}))
+                        .collect::<Vec<_>>()
+                );
             }
             j
         }
@@ -407,7 +410,7 @@ pub fn validate_value(v: &Value) -> Result<()> {
                     "KIVO_REPRESENTATION",
                     "validate",
                     "number must be canonical",
-                ))
+                ));
             }
             Kind::Object(m) => {
                 for (n, x) in m {
