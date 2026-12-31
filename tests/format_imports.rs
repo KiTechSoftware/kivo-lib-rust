@@ -1,4 +1,4 @@
-use kivo::{format, parse_source, FormatMode};
+use kivo::{FormatMode, format, parse_source};
 
 #[test]
 fn selective_imports_remain_parseable_and_idempotent_in_every_layout() {

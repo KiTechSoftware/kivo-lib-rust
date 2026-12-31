@@ -1,5 +1,5 @@
 //! Scoped resource budgets for synchronous Kivo operations.
-use crate::native::{fail, Result};
+use crate::native::{Result, fail};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 

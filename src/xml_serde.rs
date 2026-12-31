@@ -1,8 +1,8 @@
 //! Bounded typed XML deserialization.
-use crate::{native::fail, Result};
+use crate::{Result, native::fail};
 use quick_xml::{
-    events::{BytesStart, Event},
     Reader,
+    events::{BytesStart, Event},
 };
 use serde::de::DeserializeOwned;
 

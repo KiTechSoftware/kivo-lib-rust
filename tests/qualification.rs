@@ -1,8 +1,8 @@
 #![cfg(feature = "full")]
 use kivo::{
-    canonical, decode_external, encode_external, format, parse_number, parse_source, read_document,
-    validate, validate_value, Association, ConversionOptions, FileGrant, FileResolver, FormatMode,
-    Kind, Name, Options, Resolver, ResourceKind, Value,
+    Association, ConversionOptions, FileGrant, FileResolver, FormatMode, Kind, Name, Options,
+    Resolver, ResourceKind, Value, canonical, decode_external, encode_external, format,
+    parse_number, parse_source, read_document, validate, validate_value,
 };
 use proptest::prelude::*;
 use serde_json::json;
@@ -99,7 +99,9 @@ fn xml_attribute_whitespace_and_large_bounded_patterns() {
     let schema = Association {
         format: "kivo".into(),
         location: String::new(),
-        native: Some(read("type = \"object\"\nproperties = { x = { type = \"string\", pattern = \"^(a{1000}){1000}$\" } }")),
+        native: Some(read(
+            "type = \"object\"\nproperties = { x = { type = \"string\", pattern = \"^(a{1000}){1000}$\" } }",
+        )),
         json: None,
     };
     assert_eq!(
@@ -179,13 +181,17 @@ fn import_suffix_resolves_only_the_expanded_authorised_file() {
         .unwrap()
     };
     let bare_only = grant(bare.clone());
-    assert!(bare_only
-        .resolve(&from, "defaults.conf", ResourceKind::Import)
-        .is_err());
+    assert!(
+        bare_only
+            .resolve(&from, "defaults.conf", ResourceKind::Import)
+            .is_err()
+    );
     fs::write(&expanded, "pub define port = 8080").unwrap();
-    assert!(bare_only
-        .resolve(&from, "defaults.conf", ResourceKind::Import)
-        .is_err());
+    assert!(
+        bare_only
+            .resolve(&from, "defaults.conf", ResourceKind::Import)
+            .is_err()
+    );
     let resolver = grant(expanded);
     let snapshot = resolver
         .resolve(&from, "defaults.conf", ResourceKind::Import)
@@ -196,11 +202,13 @@ fn import_suffix_resolves_only_the_expanded_authorised_file() {
         resolver: Some(Arc::new(resolver)),
         ..Default::default()
     };
-    assert!(read_document(
-        b"import { port } from \"defaults.conf\"\nx = $port",
-        options
-    )
-    .is_ok());
+    assert!(
+        read_document(
+            b"import { port } from \"defaults.conf\"\nx = $port",
+            options
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -234,9 +242,11 @@ fn file_authority_and_nested_schema_references() {
     let e = validate(&doc, &[association], "json-compatible").unwrap_err();
     assert_eq!(code(e.clone()), "KIVO_VALIDATION");
     assert_eq!(e.0[0].path[0]["name"]["local"], "x");
-    assert!(resolver
-        .resolve(&identity, "rule.json", ResourceKind::Import)
-        .is_err());
+    assert!(
+        resolver
+            .resolve(&identity, "rule.json", ResourceKind::Import)
+            .is_err()
+    );
     let only = FileResolver::new([FileGrant {
         kind: ResourceKind::Schema,
         path: root.join("rule.json"),
@@ -265,7 +275,9 @@ fn file_authority_and_nested_schema_references() {
 
 #[test]
 fn lossless_roundtrips_and_rejects_unsafe_inputs() {
-    let v=read("namespace n = \"urn:example:n\"\nserver (@n:version = 1) { host = \"localhost\" }\nitems = [first = 1, 2]");
+    let v = read(
+        "namespace n = \"urn:example:n\"\nserver (@n:version = 1) { host = \"localhost\" }\nitems = [first = 1, 2]",
+    );
     let o = ConversionOptions {
         mode: "lossless".into(),
         ..Default::default()
@@ -344,20 +356,24 @@ fn external_numbers_are_never_silently_rounded() {
     }
     let v = read("x = 0.1");
     assert!(encode_external(&v, "toml", &Default::default()).is_err());
-    assert!(decode_external(
-        b"x: &a [*a]",
-        "yaml",
-        &Default::default(),
-        &Default::default()
-    )
-    .is_err());
-    assert!(decode_external(
-        b"x: 1\nx: 2",
-        "yaml",
-        &Default::default(),
-        &Default::default()
-    )
-    .is_err());
+    assert!(
+        decode_external(
+            b"x: &a [*a]",
+            "yaml",
+            &Default::default(),
+            &Default::default()
+        )
+        .is_err()
+    );
+    assert!(
+        decode_external(
+            b"x: 1\nx: 2",
+            "yaml",
+            &Default::default(),
+            &Default::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -376,9 +392,11 @@ fn jsonld_processing_and_context_authority() {
     assert!(std::str::from_utf8(&compact).unwrap().contains("Alice"));
     assert!(!kivo::ld_flatten(input, &opts).unwrap().is_empty());
     let rdf = kivo::ld_to_rdf(input, &opts).unwrap();
-    assert!(std::str::from_utf8(&rdf)
-        .unwrap()
-        .contains("<https://example.org/name>"));
+    assert!(
+        std::str::from_utf8(&rdf)
+            .unwrap()
+            .contains("<https://example.org/name>")
+    );
     let denied = br#"{"@context":"https://example.invalid/context","name":"x"}"#;
     assert_eq!(
         code(kivo::ld_expand(denied, &opts).unwrap_err()),
@@ -415,13 +433,15 @@ fn lossless_jsonld_checks_semantic_projection() {
     let mut changed: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     changed["https://example.org/person"][0]["https://example.org/name"][0]["@value"] =
         json!("Mallory");
-    assert!(decode_external(
-        &serde_json::to_vec(&changed).unwrap(),
-        "jsonld",
-        &options,
-        &Default::default()
-    )
-    .is_err());
+    assert!(
+        decode_external(
+            &serde_json::to_vec(&changed).unwrap(),
+            "jsonld",
+            &options,
+            &Default::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]

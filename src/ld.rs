@@ -1,9 +1,9 @@
 use crate::{
-    interchange::{decode_envelope, json_input, repr, ConversionOptions, VocabularyEntry},
-    native::{rational, Kind, Result, Value},
-    resolve::{valid_uri, Options},
+    interchange::{ConversionOptions, VocabularyEntry, decode_envelope, json_input, repr},
+    native::{Kind, Result, Value, rational},
+    resolve::{Options, valid_uri},
 };
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 const PAYLOAD: &str = "urn:kivo:lossless:1:data";

@@ -5,7 +5,7 @@
     feature = "yaml",
     feature = "toml"
 ))]
-use kivo::{decode_external, encode_external, read_document, ConversionOptions, Options};
+use kivo::{ConversionOptions, Options, decode_external, encode_external, read_document};
 
 fn roundtrip(format: &str) {
     let root = read_document(b"name = \"Kivo\"\ncount = 42\n", Options::default())

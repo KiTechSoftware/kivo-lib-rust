@@ -1,5 +1,5 @@
 use crate::{
-    native::{at, canonical_integer, number, Result},
+    native::{Result, at, canonical_integer, number},
     unicode18,
 };
 use std::borrow::Cow;
@@ -181,11 +181,7 @@ pub fn scan(bytes: &[u8]) -> Result<Vec<Token>> {
                         i += x.len_utf8()
                     }
                 }
-                if triple {
-                    "multi"
-                } else {
-                    "str"
-                }
+                if triple { "multi" } else { "str" }
             }
         } else if s[i..].starts_with("...") {
             i += 3;

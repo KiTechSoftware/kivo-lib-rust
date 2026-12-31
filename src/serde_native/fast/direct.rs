@@ -295,11 +295,7 @@ impl Map<'_> {
                 };
                 w.out.push_str(separator);
             }
-            if self.compact {
-                0
-            } else {
-                w.out.len()
-            }
+            if self.compact { 0 } else { w.out.len() }
         };
         let depth = if self.root {
             0

@@ -1,7 +1,7 @@
 use crate::{
     canonical::canonical_len,
-    native::{fail, Error, Kind, Name, Result, Value},
-    parser::{parse, Expr, ExprKind, Item, NameRef, Reference, Statement, Step},
+    native::{Error, Kind, Name, Result, Value, fail},
+    parser::{Expr, ExprKind, Item, NameRef, Reference, Statement, Step, parse},
 };
 use std::{
     borrow::Cow,

@@ -1,6 +1,6 @@
 //! Compare typed, in-memory Kivo and TOML read/write costs.
 //! Run with cargo run --release --features toml --example compare_toml.
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{fmt::Debug, hint::black_box, time::Instant};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,7 +72,11 @@ fn compare<T: Serialize + DeserializeOwned + PartialEq + Debug>(label: &str, val
             black_box(toml::to_string(black_box(value)).unwrap());
         },
     );
-    println!("{label}: Kivo read {kr:.3} ms write {kw:.3} ms ({} B); TOML read {tr:.3} ms write {tw:.3} ms ({} B)", k.len(), t.len());
+    println!(
+        "{label}: Kivo read {kr:.3} ms write {kw:.3} ms ({} B); TOML read {tr:.3} ms write {tw:.3} ms ({} B)",
+        k.len(),
+        t.len()
+    );
 }
 
 fn main() {

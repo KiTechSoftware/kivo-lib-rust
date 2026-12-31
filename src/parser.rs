@@ -1,6 +1,6 @@
 use crate::{
-    lexer::{scan, Token},
-    native::{at, number, Kind, Result, Span, Value},
+    lexer::{Token, scan},
+    native::{Kind, Result, Span, Value, at, number},
 };
 
 #[derive(Clone, Debug, Default)]

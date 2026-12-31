@@ -1,8 +1,8 @@
 use crate::{
     interchange::repr,
-    native::{fail, number, Result},
+    native::{Result, fail, number},
 };
-use serde_json::{json, Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 #[cfg(feature = "yaml")]
 use std::collections::BTreeMap;
 #[cfg(feature = "yaml")]
