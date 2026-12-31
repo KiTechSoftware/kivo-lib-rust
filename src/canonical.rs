@@ -1,17 +1,45 @@
 use crate::{
+    lexer::{ident_continue, ident_start},
     native::{fail, Kind, Name, Result, Value},
-    unicode18,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[inline]
 pub fn bare(s: &str) -> bool {
+    if s.is_ascii() {
+        let mut bytes = s.bytes();
+        return bytes
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    }
     let mut c = s.chars();
-    c.next().is_some_and(unicode18::start) && c.all(unicode18::continue_)
+    c.next().is_some_and(ident_start) && c.all(ident_continue)
 }
 pub fn quote(s: &str) -> String {
     serde_json::to_string(s).unwrap()
 }
+pub(crate) const SPACES: &str = concat!(
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+    "                                                                ",
+);
 pub fn canonical(v: &Value) -> Result<String> {
+    Ok(render(v, true)?.1.unwrap())
+}
+
+// Resolution charges the exact canonical byte count against its budget.
+// Use the same printer without allocating the resulting source.
+pub(crate) fn canonical_len(v: &Value) -> Result<usize> {
+    Ok(render(v, false)?.0)
+}
+
+fn render(v: &Value, emit: bool) -> Result<(usize, Option<String>)> {
     crate::native::validate_value(v)?;
     fn collect(v: &Value, s: &mut BTreeSet<String>) {
         for (n, x) in &v.attributes {
@@ -43,28 +71,46 @@ pub fn canonical(v: &Value) -> Result<String> {
         }
     }
     struct Printer {
-        out: String,
+        out: Option<String>,
+        len: usize,
         ns: BTreeMap<String, String>,
+        limit: usize,
     }
     impl Printer {
         fn put(&mut self, s: &str) {
-            if self.out.len() <= crate::limits::current().expansion_bytes {
-                self.out.push_str(s)
+            if self.len <= self.limit {
+                self.len = self.len.saturating_add(s.len());
+                if let Some(out) = &mut self.out {
+                    out.push_str(s);
+                }
             }
         }
         fn indent(&mut self, d: usize) {
-            self.put(&"    ".repeat(d))
+            if let Some(spaces) = SPACES.get(..d * 4) {
+                self.put(spaces);
+            } else {
+                self.put(&"    ".repeat(d));
+            }
         }
-        fn name(&self, n: &Name) -> String {
-            let local = if bare(&n.local) {
-                n.local.clone()
+        fn quoted(&mut self, s: &str) {
+            if s.bytes().all(|b| b >= 0x20 && b != b'"' && b != b'\\') {
+                self.put("\"");
+                self.put(s);
+                self.put("\"");
             } else {
-                quote(&n.local)
-            };
-            if n.namespace.is_empty() {
-                local
+                self.put(&quote(s));
+            }
+        }
+        fn name(&mut self, n: &Name) {
+            if !n.namespace.is_empty() {
+                let prefix = self.ns[&n.namespace].clone();
+                self.put(&prefix);
+                self.put(":");
+            }
+            if bare(&n.local) {
+                self.put(&n.local);
             } else {
-                format!("{}:{local}", self.ns[&n.namespace])
+                self.quoted(&n.local);
             }
         }
         fn attrs(&mut self, v: &Value, d: usize) {
@@ -72,7 +118,7 @@ pub fn canonical(v: &Value) -> Result<String> {
             for (i, (n, x)) in v.attributes.iter().enumerate() {
                 self.indent(d + 1);
                 self.put("@");
-                self.put(&self.name(n));
+                self.name(n);
                 self.named_tail(x, d + 1, false);
                 if i + 1 < v.attributes.len() {
                     self.put(",")
@@ -95,7 +141,7 @@ pub fn canonical(v: &Value) -> Result<String> {
             self.value(v, d, true);
         }
         fn named(&mut self, n: &Name, v: &Value, d: usize, root: bool) {
-            self.put(&self.name(n));
+            self.name(n);
             self.named_tail(v, d, root && n.namespace.is_empty() && n.local == "schema");
         }
         fn value(&mut self, v: &Value, d: usize, omit: bool) {
@@ -106,7 +152,7 @@ pub fn canonical(v: &Value) -> Result<String> {
             match &v.kind {
                 Kind::Null => self.put("null"),
                 Kind::Boolean(b) => self.put(if *b { "true" } else { "false" }),
-                Kind::String(s) => self.put(&quote(s)),
+                Kind::String(s) => self.quoted(s),
                 Kind::Number(s) => self.put(s),
                 Kind::Object(m) => {
                     if m.is_empty() {
@@ -157,8 +203,10 @@ pub fn canonical(v: &Value) -> Result<String> {
         .map(|(i, s)| (s, format!("ns{}", i + 1)))
         .collect();
     let mut p = Printer {
-        out: String::new(),
+        out: emit.then(String::new),
+        len: 0,
         ns,
+        limit: crate::limits::current().expansion_bytes,
     };
     for (uri, prefix) in p.ns.clone() {
         p.put(&format!("namespace {prefix} = {}\n", quote(&uri)))
@@ -175,8 +223,8 @@ pub fn canonical(v: &Value) -> Result<String> {
             p.put("\n")
         }
     }
-    if p.out.len() > crate::limits::current().expansion_bytes {
+    if p.len > p.limit {
         return Err(fail("KIVO_RESOURCE", "format", "output limit"));
     }
-    Ok(p.out)
+    Ok((p.len, p.out))
 }

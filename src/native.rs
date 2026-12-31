@@ -233,7 +233,18 @@ pub fn rational(s: &str) -> Option<BigRational> {
     };
     Some(BigRational::new(if neg { -n } else { n }, d))
 }
+pub(crate) fn canonical_integer(raw: &str) -> bool {
+    let digits = raw.strip_prefix('-').unwrap_or(raw);
+    !digits.is_empty()
+        && digits.len() <= 4096
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && (digits.as_bytes()[0] != b'0' || raw == "0")
+}
+
 pub fn number(raw: &str) -> Result<String> {
+    if canonical_integer(raw) {
+        return Ok(raw.to_owned());
+    }
     use regex::Regex;
     use std::sync::OnceLock;
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -381,17 +392,17 @@ pub fn validate_value(v: &Value) -> Result<()> {
         }
         Ok(())
     }
-    fn walk(v: &Value, depth: usize, nodes: &mut usize) -> Result<()> {
+    fn walk(v: &Value, depth: usize, nodes: &mut usize, limits: &crate::Limits) -> Result<()> {
         *nodes += 1;
-        if depth > crate::limits::current().nesting || *nodes > crate::limits::current().visits {
+        if depth > limits.nesting || *nodes > limits.visits {
             return Err(fail("KIVO_RESOURCE", "validate", "native value limit"));
         }
         for (n, x) in &v.attributes {
             name(n)?;
-            walk(x, depth + 1, nodes)?
+            walk(x, depth + 1, nodes, limits)?
         }
         match &v.kind {
-            Kind::Number(s) if number(s).ok().as_ref() != Some(s) => {
+            Kind::Number(s) if !canonical_integer(s) && number(s).ok().as_ref() != Some(s) => {
                 return Err(fail(
                     "KIVO_REPRESENTATION",
                     "validate",
@@ -401,7 +412,7 @@ pub fn validate_value(v: &Value) -> Result<()> {
             Kind::Object(m) => {
                 for (n, x) in m {
                     name(n)?;
-                    walk(x, depth + 1, nodes)?
+                    walk(x, depth + 1, nodes, limits)?
                 }
             }
             Kind::Array(a) => {
@@ -409,12 +420,44 @@ pub fn validate_value(v: &Value) -> Result<()> {
                     if let Some(n) = n {
                         name(n)?
                     }
-                    walk(x, depth + 1, nodes)?
+                    walk(x, depth + 1, nodes, limits)?
                 }
             }
             _ => (),
         }
         Ok(())
     }
-    walk(v, 0, &mut 0)
+    walk(v, 0, &mut 0, &crate::limits::current())
+}
+
+#[cfg(test)]
+mod integer_tests {
+    use super::*;
+
+    #[test]
+    fn canonical_integer_fast_path_preserves_number_rules() {
+        for s in ["0", "1", "-1", "8000", "-12345678901234567890"] {
+            assert!(canonical_integer(s));
+            assert_eq!(number(s).unwrap(), s);
+            validate_value(&Value::new(Kind::Number(s.into()))).unwrap();
+        }
+        for (raw, expected) in [
+            ("-0", "0"),
+            ("+12", "12"),
+            ("1_000", "1000"),
+            ("0xff", "255"),
+        ] {
+            assert!(!canonical_integer(raw));
+            assert_eq!(number(raw).unwrap(), expected);
+            assert!(validate_value(&Value::new(Kind::Number(raw.into()))).is_err());
+        }
+        for raw in ["", "00", "-01", "12x", "--1"] {
+            assert!(!canonical_integer(raw));
+            assert!(number(raw).is_err());
+        }
+        let max = "1".repeat(4096);
+        assert!(canonical_integer(&max));
+        assert_eq!(number(&max).unwrap(), max);
+        assert!(!canonical_integer(&"1".repeat(4097)));
+    }
 }

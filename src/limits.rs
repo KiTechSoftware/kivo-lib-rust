@@ -100,6 +100,8 @@ struct Restore(Option<Limits>);
 impl Drop for Restore {
     fn drop(&mut self) {
         CURRENT.with(|c| c.set(self.0));
+        #[cfg(feature = "serde")]
+        crate::serde_native::update_budget_limits(current());
     }
 }
 /// Run synchronous operations with explicit limits on the current thread.
@@ -114,11 +116,21 @@ pub fn with_limits<T>(limits: Limits, f: impl FnOnce() -> Result<T>) -> Result<T
         ));
     }
     let _restore = Restore(CURRENT.with(|c| c.replace(Some(limits))));
+    #[cfg(feature = "serde")]
+    crate::serde_native::update_budget_limits(limits);
     f()
 }
 
 // Check source spelling independently of the fixed canonical numeric profile.
 pub(crate) fn check_number(raw: &str) -> Result<()> {
+    if crate::native::canonical_integer(raw) {
+        let digits = raw.strip_prefix('-').unwrap_or(raw).len();
+        return if digits > current().numeric_digits {
+            Err(fail("KIVO_RESOURCE", "lex", "numeric digit limit"))
+        } else {
+            Ok(())
+        };
+    }
     let s = raw.replace('_', "").to_ascii_lowercase();
     let u = s.trim_start_matches(['+', '-']);
     let l = current();

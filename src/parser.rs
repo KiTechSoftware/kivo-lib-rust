@@ -1,6 +1,6 @@
 use crate::{
     lexer::{scan, Token},
-    native::{at, number, Kind, Result, Value},
+    native::{at, number, Kind, Result, Span, Value},
 };
 
 #[derive(Clone, Debug, Default)]
@@ -26,7 +26,7 @@ pub struct Reference {
 pub struct Expr {
     pub kind: ExprKind,
     pub attrs: Vec<(NameRef, Expr)>,
-    pub loc: Token,
+    pub loc: Span,
     pub end: usize,
 }
 #[derive(Clone, Debug)]
@@ -77,35 +77,42 @@ pub enum Statement {
     Spread(Reference),
     Root(Expr),
 }
-pub struct Parser {
-    ts: Vec<Token>,
+pub struct Parser<'a> {
+    ts: &'a [Token],
     i: usize,
     depth: usize,
 }
-impl Parser {
-    fn peek(&mut self) -> Token {
+impl Parser<'_> {
+    fn peek(&mut self) -> &Token {
         while self.ts[self.i].kind == "comment" {
             self.i += 1
         }
-        self.ts[self.i].clone()
+        &self.ts[self.i]
     }
     fn take(&mut self) -> Token {
-        let t = self.peek();
+        let t = self.peek().clone();
         if t.kind != "eof" {
             self.i += 1
         }
         t
+    }
+    fn advance(&mut self) {
+        if self.peek().kind != "eof" {
+            self.i += 1;
+        }
     }
     fn is(&mut self, k: &str) -> bool {
         self.peek().kind == k
     }
     fn word(&mut self, w: &str) -> bool {
         let t = self.peek();
-        t.kind == "id" && t.text == w
+        t.kind == "id" && t.text() == w
     }
     fn accept(&mut self, k: &str) -> bool {
         if self.is(k) {
-            self.take();
+            if k != "eof" {
+                self.i += 1;
+            }
             true
         } else {
             false
@@ -192,7 +199,7 @@ impl Parser {
                     d -= 1;
                     if d == 0 {
                         i = self.next(i + 1);
-                        return self.ts[i].kind == "id" && self.ts[i].text == "from";
+                        return self.ts[i].kind == "id" && self.ts[i].text() == "from";
                     }
                 }
                 _ => (),
@@ -202,12 +209,12 @@ impl Parser {
         false
     }
     fn name(&mut self) -> Result<NameRef> {
-        let t = self.take();
+        let mut t = self.take();
         if !matches!(t.kind, "id" | "str") {
             return Err(at("KIVO_SYNTAX", "parse", "expected name", t.start, t.end));
         }
         if t.kind == "id" && self.accept(":") {
-            let u = self.take();
+            let mut u = self.take();
             if !matches!(u.kind, "id" | "str") {
                 return Err(at(
                     "KIVO_SYNTAX",
@@ -218,20 +225,20 @@ impl Parser {
                 ));
             }
             Ok(NameRef {
-                prefix: t.text,
-                local: u.text,
+                prefix: t.take_text(),
+                local: u.take_text(),
                 site: (t.start, u.end),
             })
         } else {
             Ok(NameRef {
                 prefix: String::new(),
-                local: t.text,
+                local: t.take_text(),
                 site: (t.start, t.end),
             })
         }
     }
     fn reference(&mut self, start: Token) -> Result<Reference> {
-        let t = self.take();
+        let mut t = self.take();
         if t.kind != "id" || t.start != start.end {
             return Err(at(
                 "KIVO_SYNTAX",
@@ -243,14 +250,14 @@ impl Parser {
         }
         let mut r = Reference {
             alias: String::new(),
-            name: t.text,
+            name: t.take_text(),
             steps: vec![],
             site: (t.start, t.end),
         };
         let mut end = t.end;
         if self.is(":") && self.peek().start == end {
-            self.take();
-            let u = self.take();
+            self.advance();
+            let mut u = self.take();
             if u.kind != "id" || u.start != end + 1 {
                 return Err(at(
                     "KIVO_SYNTAX",
@@ -261,49 +268,38 @@ impl Parser {
                 ));
             }
             r.alias = r.name;
-            r.name = u.text;
+            r.name = u.take_text();
             end = u.end;
             r.site.1 = u.end;
         }
         loop {
             let t = self.peek();
-            if t.start != end || !matches!(t.kind, "." | "[") {
+            let (kind, start, stop) = (t.kind, t.start, t.end);
+            if start != end || !matches!(kind, "." | "[") {
                 break;
             }
-            self.take();
-            if t.kind == "." {
+            self.advance();
+            if kind == "." {
                 let attr = self.accept("@");
-                let u = self.take();
+                let mut u = self.take();
                 if u.kind != "id" {
-                    return Err(at(
-                        "KIVO_SYNTAX",
-                        "parse",
-                        "invalid selector",
-                        t.start,
-                        u.end,
-                    ));
+                    return Err(at("KIVO_SYNTAX", "parse", "invalid selector", start, u.end));
                 }
                 let mut n = NameRef {
                     prefix: String::new(),
-                    local: u.text,
+                    local: u.take_text(),
                     site: (u.start, u.end),
                 };
                 end = u.end;
                 if self.is(":") && self.peek().start == end {
-                    self.take();
-                    let v = self.take();
+                    self.advance();
+                    let mut v = self.take();
                     if !matches!(v.kind, "id" | "str") || v.start != end + 1 {
-                        return Err(at(
-                            "KIVO_SYNTAX",
-                            "parse",
-                            "invalid selector",
-                            t.start,
-                            v.end,
-                        ));
+                        return Err(at("KIVO_SYNTAX", "parse", "invalid selector", start, v.end));
                     }
                     n = NameRef {
                         prefix: n.local,
-                        local: v.text,
+                        local: v.take_text(),
                         site: (u.start, v.end),
                     };
                     end = v.end;
@@ -315,13 +311,13 @@ impl Parser {
                 });
             } else {
                 let attr = self.accept("@");
-                let u = self.take();
-                if u.start != t.end + usize::from(attr) {
+                let mut u = self.take();
+                if u.start != stop + usize::from(attr) {
                     return Err(at(
                         "KIVO_SYNTAX",
                         "parse",
                         "selector must be contiguous",
-                        t.start,
+                        start,
                         u.end,
                     ));
                 }
@@ -329,13 +325,13 @@ impl Parser {
                     if attr && u.kind == "str" {
                         Step::Attribute(NameRef {
                             prefix: String::new(),
-                            local: u.text,
+                            local: u.take_text(),
                             site: (u.start, u.end),
                         })
                     } else if !attr && u.kind == "str" {
                         Step::Property(NameRef {
                             prefix: String::new(),
-                            local: u.text,
+                            local: u.take_text(),
                             site: (u.start, u.end),
                         })
                     } else if !attr
@@ -361,7 +357,7 @@ impl Parser {
                         "KIVO_SYNTAX",
                         "parse",
                         "invalid selector closing",
-                        t.start,
+                        start,
                         close.end,
                     ));
                 }
@@ -378,7 +374,7 @@ impl Parser {
         }
         let t = self.peek();
         if t.kind.len() == 1 && ends.contains(t.kind) {
-            self.take();
+            self.advance();
             had = true;
             self.lines()
         }
@@ -408,14 +404,17 @@ impl Parser {
         if out.is_empty() {
             return Err(self.error("empty attribute list"));
         }
-        self.take();
+        self.advance();
         self.depth -= 1;
         Ok(out)
     }
     fn value(&mut self) -> Result<Expr> {
         let attrs = if self.is("(") { self.attrs()? } else { vec![] };
-        let t = self.take();
-        let loc = t.clone();
+        let mut t = self.take();
+        let loc = Span {
+            start: t.start,
+            end: t.end,
+        };
         let kind = match t.kind {
             "{" => {
                 self.enter()?;
@@ -446,14 +445,14 @@ impl Parser {
                         self.boundary(",")?
                     }
                 }
-                self.take();
+                self.advance();
                 self.depth -= 1;
                 ExprKind::Array(items)
             }
             "$" => ExprKind::Ref(self.reference(t)?),
-            "str" | "multi" => ExprKind::Scalar(Value::string(t.text)),
+            "str" | "multi" => ExprKind::Scalar(Value::string(t.take_text())),
             "num" => ExprKind::Scalar(Value::new(Kind::Number(number(&t.raw)?))),
-            "id" => ExprKind::Scalar(Value::new(match t.text.as_str() {
+            "id" => ExprKind::Scalar(Value::new(match t.text() {
                 "true" => Kind::Boolean(true),
                 "false" => Kind::Boolean(false),
                 "null" => Kind::Null,
@@ -478,23 +477,22 @@ impl Parser {
             if t.kind == "eof" {
                 return Err(self.error("unexpected end"));
             }
-            let next = self.ts[self.next(self.i + 1)].clone();
+            let next = &self.ts[self.next(self.i + 1)];
+            let public_declaration =
+                next.kind == "id" && matches!(next.text(), "define" | "import");
             let mut public = false;
-            if root
-                && self.word("pub")
-                && next.kind == "id"
-                && matches!(next.text.as_str(), "define" | "import")
-            {
-                self.take();
+            if root && self.word("pub") && public_declaration {
+                self.advance();
                 public = true;
             }
             let t = self.peek();
-            let next = self.ts[self.next(self.i + 1)].clone();
-            let st = if self.word("define") && next.kind == "id" {
-                self.take();
-                let name_token = self.take();
+            let (start, stop) = (t.start, t.end);
+            let next = self.ts[self.next(self.i + 1)].kind;
+            let st = if self.word("define") && next == "id" {
+                self.advance();
+                let mut name_token = self.take();
                 let site = (name_token.start, name_token.end);
-                let name = name_token.text;
+                let name = name_token.take_text();
                 if !self.accept("=") && !self.is("{") {
                     return Err(self.error("expected definition value"));
                 }
@@ -504,30 +502,28 @@ impl Parser {
                     public,
                     site,
                 }
-            } else if self.word("namespace") && next.kind == "id" {
-                self.take();
-                let name_token = self.take();
+            } else if self.word("namespace") && next == "id" {
+                self.advance();
+                let mut name_token = self.take();
                 let site = (name_token.start, name_token.end);
-                let name = name_token.text;
+                let name = name_token.take_text();
                 self.need("=")?;
-                let u = self.take();
+                let mut u = self.take();
                 if u.kind != "str" {
                     return Err(at("KIVO_SYNTAX", "parse", "expected URI", u.start, u.end));
                 }
                 Statement::Namespace {
                     name,
-                    uri: u.text,
+                    uri: u.take_text(),
                     site,
                 }
-            } else if self.word("import")
-                && (next.kind == "str" || next.kind == "{" && self.selective())
-            {
-                self.take();
+            } else if self.word("import") && (next == "str" || next == "{" && self.selective()) {
+                self.advance();
                 let mut names = vec![];
                 let mut sites = vec![];
                 if self.accept("{") {
                     loop {
-                        let n = self.take();
+                        let mut n = self.take();
                         if n.kind != "id" {
                             return Err(at(
                                 "KIVO_SYNTAX",
@@ -538,7 +534,7 @@ impl Parser {
                             ));
                         }
                         sites.push((n.start, n.end));
-                        names.push(n.text);
+                        names.push(n.take_text());
                         if !self.accept(",") {
                             break;
                         }
@@ -547,9 +543,9 @@ impl Parser {
                     if !self.word("from") {
                         return Err(self.error("expected from"));
                     }
-                    self.take();
+                    self.advance();
                 }
-                let p = self.take();
+                let mut p = self.take();
                 if p.kind != "str" {
                     return Err(at(
                         "KIVO_SYNTAX",
@@ -563,28 +559,28 @@ impl Parser {
                     if public || !self.word("as") {
                         return Err(self.error("expected selective export or alias"));
                     }
-                    self.take();
-                    let a = self.take();
+                    self.advance();
+                    let mut a = self.take();
                     if a.kind != "id" {
                         return Err(at("KIVO_SYNTAX", "parse", "expected alias", a.start, a.end));
                     }
                     sites.push((a.start, a.end));
-                    Some(a.text)
+                    Some(a.take_text())
                 } else {
                     None
                 };
                 Statement::Import {
-                    path: p.text,
+                    path: p.take_text(),
                     alias,
                     names,
                     public,
                     sites,
                 }
-            } else if root && self.word("schema") && matches!(next.kind, "{" | "str") {
-                self.take();
+            } else if root && self.word("schema") && matches!(next, "{" | "str") {
+                self.advance();
                 if self.is("str") {
                     Statement::Schema {
-                        path: Some(self.take().text),
+                        path: Some(self.take().take_text()),
                         value: None,
                     }
                 } else {
@@ -603,8 +599,8 @@ impl Parser {
                 let mut value = self.value()?;
                 value.attrs.splice(0..0, a);
                 Statement::Attribute { name, value }
-            } else if self.word("override") && matches!(next.kind, "id" | "str") {
-                self.take();
+            } else if self.word("override") && matches!(next, "id" | "str") {
+                self.advance();
                 let name = self.name()?;
                 self.need("=")?;
                 output = true;
@@ -638,8 +634,8 @@ impl Parser {
                     "KIVO_SYNTAX",
                     "parse",
                     "expected declaration",
-                    t.start,
-                    t.end,
+                    start,
+                    stop,
                 ));
             };
             if matches!(st, Statement::Spread(_)) {
@@ -656,7 +652,7 @@ impl Parser {
 pub fn parse(bytes: &[u8]) -> Result<(Vec<Token>, Vec<Statement>)> {
     let ts = scan(bytes)?;
     let mut p = Parser {
-        ts: ts.clone(),
+        ts: &ts,
         i: 0,
         depth: 0,
     };

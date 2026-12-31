@@ -40,6 +40,7 @@ fn typed_roundtrip_all_entry_points() {
         ]),
     };
     let s = to_string(&config).unwrap();
+    assert_eq!(s, kivo::canonical(&to_value(&config).unwrap()).unwrap());
     assert_eq!(from_str::<Config>(&s).unwrap(), config);
     assert_eq!(from_slice::<Config>(s.as_bytes()).unwrap(), config);
     assert_eq!(from_reader::<Config, _>(s.as_bytes()).unwrap(), config);
@@ -74,6 +75,54 @@ fn native_metadata_and_exact_numbers() {
     }
     assert!(to_string(&f64::NAN).is_err());
     assert!(to_string(&f64::INFINITY).is_err());
+}
+
+#[test]
+fn native_values_inside_typed_containers() {
+    #[derive(Serialize)]
+    struct Mixed {
+        z: Value,
+        a: Vec<Value>,
+        label: String,
+    }
+    let native = parse_source(b"namespace n = \"urn:example:n\"\nx (@n:unit = \"m\") = 42\n")
+        .unwrap()
+        .resolve(Options::default())
+        .unwrap()
+        .root;
+    let mixed = Mixed {
+        z: native.clone(),
+        a: vec![Value::string("__kivo_native_placeholder__0"), native],
+        label: "ordinary".into(),
+    };
+    let expected = kivo::canonical(&to_value(&mixed).unwrap()).unwrap();
+    assert_eq!(to_string(&mixed).unwrap(), expected);
+    let compact = kivo::to_compact_string(&mixed).unwrap();
+    let decoded = kivo::read_document(compact.as_bytes(), Options::default()).unwrap();
+    assert_eq!(decoded.root, to_value(&mixed).unwrap());
+}
+
+#[test]
+fn compact_output_roundtrips() {
+    let config = Config {
+        title: "quoted \"value\"".into(),
+        enabled: true,
+        port: 8080,
+        values: vec![Some(-9), None],
+        modes: BTreeMap::from([
+            ("a".into(), Mode::Off),
+            ("b".into(), Mode::Pair("x".into(), false)),
+            ("c".into(), Mode::Named { value: -3 }),
+        ]),
+    };
+    let compact = kivo::to_compact_string(&config).unwrap();
+    assert_eq!(from_str::<Config>(&compact).unwrap(), config);
+    assert_eq!(
+        kivo::read_document(compact.as_bytes(), Options::default())
+            .unwrap()
+            .root,
+        to_value(&config).unwrap()
+    );
 }
 
 #[test]
@@ -228,6 +277,26 @@ fn aggregate_serialization_limits() {
         },
     )
     .unwrap();
+}
+
+#[test]
+fn nested_limit_scopes_update_serde_budget() {
+    struct Scoped;
+    impl Serialize for Scoped {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let limited = with_limits(
+                Limits {
+                    expansion_bytes: 40,
+                    ..Limits::default()
+                },
+                || kivo::to_string(&"x".repeat(100)),
+            );
+            assert!(limited.is_err());
+            serializer.serialize_str("ok")
+        }
+    }
+    assert_eq!(to_string(&Scoped).unwrap(), "\"ok\"\n");
+    assert!(kivo::to_compact_string(&Scoped).is_ok());
 }
 
 #[cfg(feature = "serde")]

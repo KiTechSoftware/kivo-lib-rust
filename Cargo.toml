@@ -9,10 +9,10 @@ license = "Apache-2.0"
 
 [features]
 default = ["serde"]
-serde = []
+serde = ["dep:smallvec", "quick-xml?/serialize"]
 json = []
 jsonld = ["dep:json-ld", "dep:rdf-syntax"]
-xml = ["dep:roxmltree", "dep:base64"]
+xml = ["dep:roxmltree", "dep:base64", "dep:quick-xml"]
 yaml = ["dep:yaml-rust2"]
 toml = ["dep:toml", "dep:toml_edit"]
 full = ["json", "jsonld", "xml", "yaml", "toml"]
@@ -20,6 +20,7 @@ conformance = ["full"]
 
 [dependencies]
 base64 = { version = "0.23", optional = true }
+itoa = "1"
 same-file = "1"
 num-bigint = "0.4"
 num-rational = "0.4"
@@ -28,8 +29,10 @@ regex = "1"
 regex-syntax = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+smallvec = { version = "1", optional = true }
 toml = { version = "1.2", features = ["preserve_order"], optional = true }
 roxmltree = { version = "0.21", optional = true }
+quick-xml = { version = "0.38", optional = true }
 url = "2"
 jsonschema = { version = "0.68", default-features = false, features = ["arbitrary-precision"] }
 json-ld = { optional = true, version = "0.23", default-features = false, features = ["algorithms"] }
@@ -40,8 +43,29 @@ rdf-syntax = { version = "2", optional = true }
 [dev-dependencies]
 proptest = "1"
 tempfile = "3"
+serde_norway = "0.9"
 
 [[bin]]
 name = "kivo-conformance"
 path = "src/bin/conformance.rs"
 required-features = ["conformance"]
+
+[[example]]
+name = "serde_profile"
+path = "examples/serde_profile.rs"
+required-features = ["serde"]
+
+[[example]]
+name = "compare_toml"
+path = "examples/compare_toml.rs"
+required-features = ["serde", "toml"]
+
+[[example]]
+name = "compare_formats"
+path = "examples/compare_formats.rs"
+required-features = ["serde", "full"]
+
+[[example]]
+name = "profile_alloc"
+path = "examples/profile_alloc.rs"
+required-features = ["serde", "full"]

@@ -20,6 +20,11 @@ use std::{
 };
 
 const NATIVE: &str = "$kivo::Value";
+mod fast;
+mod stream;
+mod streaming;
+mod transient;
+pub use streaming::{read_fields, read_sequence, write_fields, write_sequence};
 fn error(msg: &str) -> crate::Error {
     fail("KIVO_REPRESENTATION", "resolve", msg)
 }
@@ -46,21 +51,51 @@ struct Budget {
     nodes: usize,
     bytes: usize,
 }
+#[derive(Clone, Copy)]
+struct BudgetState {
+    used: Budget,
+    visits: usize,
+    expansion_bytes: usize,
+    nesting: usize,
+}
+impl BudgetState {
+    fn new(limits: crate::Limits) -> Self {
+        Self {
+            used: Budget::default(),
+            visits: limits.visits,
+            expansion_bytes: limits.expansion_bytes,
+            nesting: limits.nesting,
+        }
+    }
+    fn set_limits(&mut self, limits: crate::Limits) {
+        self.visits = limits.visits;
+        self.expansion_bytes = limits.expansion_bytes;
+        self.nesting = limits.nesting;
+    }
+}
 thread_local! {
-    static BUDGET: std::cell::Cell<Option<Budget>> = const { std::cell::Cell::new(None) };
+    static BUDGET: std::cell::RefCell<Option<BudgetState>> = const { std::cell::RefCell::new(None) };
+}
+pub(crate) fn update_budget_limits(limits: crate::Limits) {
+    BUDGET.with(|cell| {
+        if let Some(state) = cell.borrow_mut().as_mut() {
+            state.set_limits(limits);
+        }
+    });
 }
 struct BudgetScope(bool);
 impl Drop for BudgetScope {
     fn drop(&mut self) {
         if self.0 {
-            BUDGET.with(|b| b.set(None));
+            BUDGET.with(|b| *b.borrow_mut() = None);
         }
     }
 }
 fn budgeted<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     let owner = BUDGET.with(|b| {
-        if b.get().is_none() {
-            b.set(Some(Budget::default()));
+        let mut slot = b.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(BudgetState::new(crate::limits::current()));
             true
         } else {
             false
@@ -69,18 +104,50 @@ fn budgeted<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     let _scope = BudgetScope(owner);
     f()
 }
+#[inline]
 fn charge(nodes: usize, bytes: usize) -> Result<()> {
-    BUDGET.with(|cell| {
-        let mut b = cell.get().unwrap_or_default();
-        let limits = crate::limits::current();
-        b.nodes = b.nodes.saturating_add(nodes);
-        b.bytes = b.bytes.saturating_add(bytes);
-        if b.nodes > limits.visits || b.bytes > limits.expansion_bytes {
-            return Err(fail("KIVO_RESOURCE", "resolve", "Serde aggregate limit"));
-        }
-        cell.set(Some(b));
-        Ok(())
-    })
+    BUDGET.with(|cell| charge_in(cell, nodes, bytes))
+}
+#[inline]
+fn charge_in(
+    cell: &std::cell::RefCell<Option<BudgetState>>,
+    nodes: usize,
+    bytes: usize,
+) -> Result<()> {
+    let mut slot = cell.borrow_mut();
+    let b = slot.get_or_insert_with(|| BudgetState::new(crate::limits::current()));
+    b.used.nodes = b.used.nodes.saturating_add(nodes);
+    b.used.bytes = b.used.bytes.saturating_add(bytes);
+    if b.used.nodes > b.visits || b.used.bytes > b.expansion_bytes {
+        return Err(fail("KIVO_RESOURCE", "resolve", "Serde aggregate limit"));
+    }
+    Ok(())
+}
+#[inline]
+fn charge_child(depth: usize, extra_bytes: usize) -> Result<()> {
+    BUDGET.with(|cell| charge_child_in(cell, depth, extra_bytes))
+}
+#[inline]
+fn charge_child_in(
+    cell: &std::cell::RefCell<Option<BudgetState>>,
+    depth: usize,
+    extra_bytes: usize,
+) -> Result<()> {
+    let mut slot = cell.borrow_mut();
+    let state = slot.get_or_insert_with(|| BudgetState::new(crate::limits::current()));
+    if depth >= state.nesting {
+        return Err(fail("KIVO_RESOURCE", "resolve", "Serde nesting limit"));
+    }
+    state.used.nodes = state.used.nodes.saturating_add(1);
+    state.used.bytes = state
+        .used
+        .bytes
+        .saturating_add(32)
+        .saturating_add(extra_bytes);
+    if state.used.nodes > state.visits || state.used.bytes > state.expansion_bytes {
+        return Err(fail("KIVO_RESOURCE", "resolve", "Serde aggregate limit"));
+    }
+    Ok(())
 }
 fn charge_name(n: &Name) -> Result<()> {
     charge(0, n.local.len().saturating_add(n.namespace.len()))
@@ -372,10 +439,7 @@ struct NativeSerializer {
 }
 impl NativeSerializer {
     fn child(self) -> Result<Self> {
-        if self.depth >= crate::limits::current().nesting {
-            return Err(fail("KIVO_RESOURCE", "resolve", "Serde nesting limit"));
-        }
-        charge(1, 32)?;
+        charge_child(self.depth, 0)?;
         Ok(Self {
             depth: self.depth + 1,
         })
@@ -759,6 +823,23 @@ impl<'de> de::Deserializer<'de> for NativeDeserializer<'de> {
             Kind::Boolean(b) => visitor.visit_bool(*b),
             Kind::String(s) => visitor.visit_borrowed_str(s),
             Kind::Number(s) => {
+                // Serde's integer visitors already enforce the target range.
+                // Avoid constructing a BigRational for ordinary decimal integers.
+                if crate::native::canonical_integer(s) {
+                    if let Ok(n) = s.parse::<i64>() {
+                        return visitor.visit_i64(n);
+                    }
+                    if let Ok(n) = s.parse::<u64>() {
+                        return visitor.visit_u64(n);
+                    }
+                    if let Ok(n) = s.parse::<i128>() {
+                        return visitor.visit_i128(n);
+                    }
+                    if let Ok(n) = s.parse::<u128>() {
+                        return visitor.visit_u128(n);
+                    }
+                    return Err(error("integer outside Serde range"));
+                }
                 let r = rational(s).ok_or_else(|| error("invalid number"))?;
                 if r.is_integer() {
                     let n = r.to_integer();
@@ -857,62 +938,104 @@ impl<'de> de::Deserializer<'de> for NativeDeserializer<'de> {
 
 /// Convert a Serde value into a native Kivo value.
 pub fn to_value<T: Serialize + ?Sized>(value: &T) -> Result<Value> {
+    let result = serialize_value(value)?;
+    crate::validate_value(&result)?;
+    Ok(result)
+}
+
+fn serialize_value<T: Serialize + ?Sized>(value: &T) -> Result<Value> {
     budgeted(|| {
         charge(1, 32)?;
-        let result = value.serialize(NativeSerializer { depth: 0 })?;
-        crate::validate_value(&result)?;
-        Ok(result)
+        value.serialize(NativeSerializer { depth: 0 })
     })
 }
 // Account the complete input before validation or target allocation. Collection
 // storage is estimated conservatively, and string payloads are charged even
 // when the target borrows them.
-fn account_input(value: &Value, depth: usize) -> Result<()> {
-    if depth > crate::limits::current().nesting {
-        return Err(fail("KIVO_RESOURCE", "resolve", "Serde nesting limit"));
-    }
-    charge(1, 32)?;
-    for (prefix, uri) in &value.namespaces {
-        charge(0, prefix.len().saturating_add(uri.len()))?;
-    }
-    for (name, child) in &value.attributes {
-        charge(0, std::mem::size_of::<(Name, Value)>())?;
-        charge_name(name)?;
-        account_input(child, depth + 1)?;
-    }
-    match &value.kind {
-        Kind::String(s) | Kind::Number(s) => charge(0, s.len())?,
-        Kind::Object(m) => {
-            charge(
-                0,
-                m.len().saturating_mul(std::mem::size_of::<(Name, Value)>()),
-            )?;
-            for (name, child) in m {
-                charge_name(name)?;
-                account_input(child, depth + 1)?;
-            }
+fn account_input(value: &Value) -> Result<()> {
+    fn add(b: &mut Budget, nodes: usize, bytes: usize, limits: &crate::Limits) -> Result<()> {
+        let nodes = b.nodes.saturating_add(nodes);
+        let bytes = b.bytes.saturating_add(bytes);
+        if nodes > limits.visits || bytes > limits.expansion_bytes {
+            return Err(fail("KIVO_RESOURCE", "resolve", "Serde aggregate limit"));
         }
-        Kind::Array(a) => {
-            charge(
+        *b = Budget { nodes, bytes };
+        Ok(())
+    }
+    fn walk(value: &Value, depth: usize, b: &mut Budget, limits: &crate::Limits) -> Result<()> {
+        if depth > limits.nesting {
+            return Err(fail("KIVO_RESOURCE", "resolve", "Serde nesting limit"));
+        }
+        add(b, 1, 32, limits)?;
+        for (prefix, uri) in &value.namespaces {
+            add(b, 0, prefix.len().saturating_add(uri.len()), limits)?;
+        }
+        for (name, child) in &value.attributes {
+            add(b, 0, std::mem::size_of::<(Name, Value)>(), limits)?;
+            add(
+                b,
                 0,
-                a.len()
-                    .saturating_mul(std::mem::size_of::<(Option<Name>, Value)>()),
+                name.local.len().saturating_add(name.namespace.len()),
+                limits,
             )?;
-            for (name, child) in a {
-                if let Some(name) = name {
-                    charge_name(name)?;
+            walk(child, depth + 1, b, limits)?;
+        }
+        match &value.kind {
+            Kind::String(s) | Kind::Number(s) => add(b, 0, s.len(), limits)?,
+            Kind::Object(m) => {
+                add(
+                    b,
+                    0,
+                    m.len().saturating_mul(std::mem::size_of::<(Name, Value)>()),
+                    limits,
+                )?;
+                for (name, child) in m {
+                    add(
+                        b,
+                        0,
+                        name.local.len().saturating_add(name.namespace.len()),
+                        limits,
+                    )?;
+                    walk(child, depth + 1, b, limits)?;
                 }
-                account_input(child, depth + 1)?;
             }
+            Kind::Array(a) => {
+                add(
+                    b,
+                    0,
+                    a.len()
+                        .saturating_mul(std::mem::size_of::<(Option<Name>, Value)>()),
+                    limits,
+                )?;
+                for (name, child) in a {
+                    if let Some(name) = name {
+                        add(
+                            b,
+                            0,
+                            name.local.len().saturating_add(name.namespace.len()),
+                            limits,
+                        )?;
+                    }
+                    walk(child, depth + 1, b, limits)?;
+                }
+            }
+            _ => (),
         }
-        _ => (),
+        Ok(())
     }
-    Ok(())
+    // No user callbacks occur during this traversal. Keep accounting local
+    // and publish the consumed budget once, including on failure.
+    BUDGET.with(|cell| {
+        let limits = crate::limits::current();
+        let mut slot = cell.borrow_mut();
+        let state = slot.get_or_insert_with(|| BudgetState::new(limits));
+        walk(value, 0, &mut state.used, &limits)
+    })
 }
 /// Deserialize a native value, borrowing strings where supported by the target.
 pub fn from_value<'de, T: Deserialize<'de>>(value: &'de Value) -> Result<T> {
     budgeted(|| {
-        account_input(value, 0)?;
+        account_input(value)?;
         crate::validate_value(value)?;
         T::deserialize(NativeDeserializer(value))
     })
@@ -920,6 +1043,39 @@ pub fn from_value<'de, T: Deserialize<'de>>(value: &'de Value) -> Result<T> {
 /// Parse and resolve a Kivo document, then deserialize its root.
 pub fn from_str<T: DeserializeOwned>(source: &str) -> Result<T> {
     from_slice(source.as_bytes())
+}
+/// Deserialize from a string, borrowing unescaped strings and keys when possible.
+/// Escaped strings and general Kivo expressions are decoded into owned storage
+/// and are supplied to Serde as transient strings.
+pub fn from_borrowed_str<'de, T: Deserialize<'de>>(source: &'de str) -> Result<T> {
+    if crate::limits::current() == crate::Limits::default() {
+        if let Some(root) = stream::parse(source.as_bytes()) {
+            return budgeted(|| {
+                root.account()?;
+                T::deserialize(stream::Deserializer(&root, 0))
+            });
+        }
+    }
+    let doc = read_document(source.as_bytes(), Options::default())?;
+    budgeted(|| {
+        account_input(&doc.root)?;
+        crate::validate_value(&doc.root)?;
+        // Only source slices whose spelling is already the decoded string can
+        // be borrowed. Escapes and computed values remain transient.
+        let mut strings = std::collections::HashSet::new();
+        for token in crate::lexer::scan(source.as_bytes())? {
+            let raw = &source[token.start..token.end];
+            if token.kind == "id" {
+                strings.insert(raw);
+            } else if token.kind == "str" && raw.len() >= 2 {
+                let inner = &raw[1..raw.len() - 1];
+                if !inner.contains('\\') {
+                    strings.insert(inner);
+                }
+            }
+        }
+        T::deserialize(transient::NativeDeserializer::new(&doc.root, &strings))
+    })
 }
 /// Parse UTF-8 Kivo bytes and deserialize the resolved root.
 pub fn from_slice<T: DeserializeOwned>(source: &[u8]) -> Result<T> {
@@ -931,6 +1087,16 @@ pub fn from_str_with_options<T: DeserializeOwned>(source: &str, options: Options
 }
 /// Parse Kivo bytes with explicit resource authority.
 pub fn from_slice_with_options<T: DeserializeOwned>(source: &[u8], options: Options) -> Result<T> {
+    if (options.version.is_empty() || options.version == "1.0")
+        && crate::limits::current() == crate::Limits::default()
+    {
+        if let Some(root) = stream::parse(source) {
+            return budgeted(|| {
+                root.account()?;
+                T::deserialize(stream::Deserializer(&root, 0))
+            });
+        }
+    }
     from_value(&read_document(source, options)?.root)
 }
 /// Read at most the configured source budget plus one byte before parsing.
@@ -952,7 +1118,12 @@ pub fn from_reader_with_options<T: DeserializeOwned, R: Read>(
 }
 /// Serialize a value as canonical Kivo source.
 pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String> {
-    crate::canonical(&to_value(value)?)
+    fast::to_string(value)
+}
+/// Serialize compact Kivo text. Field order follows Serde and output is not
+/// guaranteed to be canonical. Use `to_string` for canonical output.
+pub fn to_compact_string<T: Serialize + ?Sized>(value: &T) -> Result<String> {
+    fast::to_compact_string(value)
 }
 /// Serialize a value as UTF-8 canonical Kivo bytes.
 pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {

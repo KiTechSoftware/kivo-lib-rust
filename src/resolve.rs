@@ -1,5 +1,5 @@
 use crate::{
-    canonical::canonical,
+    canonical::canonical_len,
     native::{fail, Error, Kind, Name, Result, Value},
     parser::{parse, Expr, ExprKind, Item, NameRef, Reference, Statement, Step},
 };
@@ -141,7 +141,7 @@ impl Operation {
             }
     }
     fn copied(&mut self, v: &Value) -> Result<()> {
-        self.charge(Self::nodes(v), canonical(v)?.len())
+        self.charge(Self::nodes(v), canonical_len(v)?)
     }
     fn ns(&self, mut s: usize) -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
@@ -553,6 +553,16 @@ pub fn read_document(bytes: &[u8], opts: Options) -> Result<Document> {
     if !opts.version.is_empty() && opts.version != "1.0" {
         return Err(fail("KIVO_VERSION", "resolve", "unsupported version"));
     }
+    if let Some(root) =
+        crate::simple::canonical_document(bytes).or_else(|| crate::simple::relaxed_document(bytes))
+    {
+        return Ok(Document {
+            root,
+            schemas: Vec::new(),
+            options: opts,
+            limits: crate::limits::current(),
+        });
+    }
     let (ts, ss) = parse(bytes)?;
     resolve_parsed(bytes.len(), &ts, &ss, opts)
 }
@@ -592,7 +602,7 @@ pub(crate) fn resolve_parsed(
         tokens,
     };
     let (v, _, _) = op.document(ss, &id, 0).map_err(|e| source_error(e, &id))?;
-    op.charge(0, canonical(&v)?.len())?;
+    op.charge(0, canonical_len(&v)?)?;
     Ok(Document {
         root: v,
         schemas: op.schemas,

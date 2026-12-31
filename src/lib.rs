@@ -17,9 +17,12 @@ mod resolve;
 mod schema;
 #[cfg(feature = "serde")]
 mod serde_native;
+mod simple;
 mod tooling;
 #[cfg(feature = "xml")]
 mod xml;
+#[cfg(all(feature = "xml", feature = "serde"))]
+mod xml_serde;
 #[rustfmt::skip]
 mod unicode18;
 
@@ -48,6 +51,8 @@ pub use resolve::{
 pub use schema::validate;
 
 pub use file_resolver::{FileGrant, FileResolver};
+#[cfg(all(feature = "xml", feature = "serde"))]
+pub use xml_serde::from_xml_str;
 
 /// Parsed source, retaining its exact bytes for source-oriented tooling.
 #[derive(Clone, Debug)]
@@ -95,8 +100,9 @@ pub use ld_processing::{ld_compact, ld_expand, ld_flatten, ld_to_rdf};
 
 #[cfg(feature = "serde")]
 pub use serde_native::{
-    from_reader, from_reader_with_options, from_slice, from_slice_with_options, from_str,
-    from_str_with_options, from_value, to_string, to_value, to_vec, to_writer,
+    from_borrowed_str, from_reader, from_reader_with_options, from_slice, from_slice_with_options,
+    from_str, from_str_with_options, from_value, read_fields, read_sequence, to_compact_string,
+    to_string, to_value, to_vec, to_writer, write_fields, write_sequence,
 };
 
 #[cfg(feature = "serde")]

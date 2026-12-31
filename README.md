@@ -159,6 +159,67 @@ The shared specification fixtures are maintained in the Kivo repository.
 The publish workflow verifies the crate on version tags such as `v0.1.0`.
 Manual workflow runs verify the package without publishing.
 
+### Comparing performance with TOML
+
+Run the typed, in-memory comparison from the crate directory.
+
+~~~sh
+cargo run --locked --release --features toml --example compare_toml
+~~~
+
+The benchmark compares reading and writing nested server configurations, flat
+integer maps and escaped string maps. It checks round-trip equality, alternates
+the order of the two implementations and reports the median of nine batches.
+The output includes document sizes because the canonical layouts differ.
+Results depend on the machine, compiler and workload. This comparison measures
+the Rust Serde APIs with default limits and excludes file I/O.
+
+For JSON, TOML, YAML and XML comparisons, run
+
+~~~sh
+cargo run --locked --release --features full --example compare_formats
+~~~
+
+The first three compare typed Serde APIs using `serde_json`, `toml` and
+`serde_norway`. XML reports native conversion and typed reading separately
+against `quick-xml` using string-valued elements. Native XML timings include
+different representations and should be interpreted with that distinction in mind.
+
+The benchmark also measures `to_compact_string` and `from_str` against
+`serde_json`. Compact output preserves Serde field order and omits indentation.
+Use `to_string` when canonical formatting is required. Native values with
+namespaces or attributes may require canonical output.
+
+With the `xml` and `serde` features enabled, `kivo::from_xml_str::<T>(source)`
+reads XML directly into a Serde type. It checks resource limits and rejects
+DTDs, namespaces and mixed element/text content. Use `decode_external` for
+conversion into a native Kivo value when those representations are needed.
+
+To inspect allocation counts and approximate peak live bytes, run
+
+~~~sh
+cargo run --locked --release --features full --example profile_alloc
+~~~
+
+The profile includes output allocations and measures allocations on the
+current thread. Instrumentation affects timing, so use `compare_formats` for
+timing comparisons without instrumentation.
+
+### Borrowed and incremental Serde I/O
+
+`from_borrowed_str` can return references into the supplied string for
+unescaped text. Escapes and computed values may require owned storage. Use
+`#[serde(borrow)]` with `Cow<'a, str>` to accept both forms.
+
+`read_sequence` and `write_sequence` process independent elements of a root
+array. `read_fields` and `write_fields` process independent root properties.
+For example, `read_sequence(reader, |item: Server| { process(item); Ok(()) })`
+delivers each item as it is read. These APIs buffer one element or property at
+a time and retain property names to detect duplicates. They enforce the
+current resource limits. Document-wide declarations and references between
+properties or elements require the ordinary document reader. A streaming
+callback or writer can observe partial results before a later error.
+
 ## License
 
 Licensed under [Apache-2.0](LICENSE).

@@ -58,10 +58,10 @@ pub fn format(bytes: &[u8], mode: FormatMode) -> Result<String> {
                 let import_list = ts[j].1.kind == "{"
                     && j > 0
                     && ts[j - 1].1.kind == "id"
-                    && ts[j - 1].1.text == "import"
+                    && ts[j - 1].1.text() == "import"
                     && ts
                         .get(i + 1)
-                        .is_some_and(|(_, next)| next.kind == "id" && next.text == "from")
+                        .is_some_and(|(_, next)| next.kind == "id" && next.text() == "from")
                     && ts.get(i + 2).is_some_and(|(_, next)| next.kind == "str");
                 multi[j] = !selector[j]
                     && !import_list
