@@ -178,7 +178,9 @@ pub fn format(bytes: &[u8], mode: FormatMode) -> Result<String> {
             } else {
                 let space = if t.kind == "[" && selector[i] {
                     false
-                } else if matches!(t.kind, "=" | "(" | "{" | "[") || p.kind == "=" {
+                } else if matches!(t.kind, "=" | ":=" | "(" | "{" | "[")
+                    || matches!(p.kind, "=" | ":=")
+                {
                     mode != FormatMode::Compact
                 } else {
                     !matches!(t.kind, ":" | ".") && !matches!(p.kind, ":" | "." | "@" | "$" | "...")

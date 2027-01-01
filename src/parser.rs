@@ -152,6 +152,23 @@ impl Parser<'_> {
         }
         i
     }
+    fn replacement_ahead(&mut self) -> bool {
+        self.peek();
+        let mut i = self.i;
+        if !matches!(self.ts[i].kind, "id" | "str") {
+            return false;
+        }
+        let qualified = self.ts[i].kind == "id";
+        i = self.next(i + 1);
+        if qualified && self.ts[i].kind == ":" {
+            i = self.next(i + 1);
+            if !matches!(self.ts[i].kind, "id" | "str") {
+                return false;
+            }
+            i = self.next(i + 1);
+        }
+        self.ts[i].kind == ":="
+    }
     fn named_ahead(&mut self) -> bool {
         self.peek();
         let mut i = self.i;
@@ -603,6 +620,15 @@ impl Parser<'_> {
                 self.advance();
                 let name = self.name()?;
                 self.need("=")?;
+                output = true;
+                Statement::Property {
+                    name,
+                    value: self.value()?,
+                    replace: true,
+                }
+            } else if self.replacement_ahead() {
+                let name = self.name()?;
+                self.need(":=")?;
                 output = true;
                 Statement::Property {
                     name,

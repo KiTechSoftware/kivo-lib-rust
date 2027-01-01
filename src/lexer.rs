@@ -186,6 +186,9 @@ pub fn scan(bytes: &[u8]) -> Result<Vec<Token>> {
         } else if s[i..].starts_with("...") {
             i += 3;
             "..."
+        } else if s[i..].starts_with(":=") {
+            i += 2;
+            ":="
         } else if "{}[]()=,;@$:.".contains(c) {
             i += 1;
             match c {
@@ -255,9 +258,8 @@ pub fn scan(bytes: &[u8]) -> Result<Vec<Token>> {
             }
         }
         let raw = match kind {
-            "{" | "}" | "[" | "]" | "(" | ")" | "=" | "," | ";" | "@" | "$" | ":" | "." | "..." => {
-                Cow::Borrowed(kind)
-            }
+            "{" | "}" | "[" | "]" | "(" | ")" | "=" | "," | ";" | "@" | "$" | ":" | ":=" | "."
+            | "..." => Cow::Borrowed(kind),
             "nl" if &s[start..i] == "\n" => Cow::Borrowed("\n"),
             "nl" => Cow::Borrowed("\r\n"),
             _ => Cow::Owned(s[start..i].into()),
