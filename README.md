@@ -5,12 +5,11 @@ documents in Rust. Optional features provide interchange with other formats.
 
 ## Installation
 
-Requires Rust 1.96 or newer. Once `kivo` 0.1.0 is published to crates.io, add
-the following to your `Cargo.toml`.
+Requires Rust 1.96 or newer. Add the following to your `Cargo.toml`.
 
 ```toml
 [dependencies]
-kivo = "0.1"
+kivo = "0.1.2"
 ```
 
 To use a local checkout before publication, point Cargo to its directory.
@@ -23,6 +22,15 @@ kivo = { path = "../kivo-lib-rust" }
 The language specification and its conformance suite are maintained in the
 [Kivo repository](https://github.com/daijingroup/kivo).
 The crate version and language specification version are independent.
+
+## Property overrides
+
+Use `:=` to replace an existing property. It has the same meaning as
+`override` and requires the property to already exist.
+
+```kivo
+server { port = 8080, port := 9090 }
+```
 
 ## Read a document
 
@@ -156,7 +164,7 @@ cargo package --locked
 
 The CI workflow tests Linux, Windows and macOS with Rust 1.96 and stable.
 The shared specification fixtures are maintained in the Kivo repository.
-The publish workflow verifies the crate on version tags such as `v0.1.0`.
+The publish workflow verifies the crate on version tags such as `v0.1.2`.
 Manual workflow runs verify the package without publishing.
 
 ### Comparing performance with TOML
