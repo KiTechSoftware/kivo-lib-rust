@@ -24,7 +24,7 @@ target/
 # GitHub Actions / CI
 # ======================
 dist/
-*.zip
+/release-*.zip
 coverage/
 tmp/
 logs/
@@ -32,9 +32,16 @@ logs/
 # ======================
 # Environment variables
 # ======================
+.env
+.env.*
+!.env.example
 .env/
 
 # ======================
 # Project-specific ignores
 # ======================
 .cw-fix.json
+Thumbs.db
+
+# Temporary checkout used by release qualification
+/.kivo-workspace/
